@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laravel AI billing</title>
+<meta name="claude:search" content="Project site for a Laravel package that charges users credits for AI calls through a double-entry ledger: a hold before each call, a charge after it, a release when it fails. Visitors drive a sample wallet themselves, starting calls, letting them succeed, cost more than held or fail, sweeping stale holds and replaying a settle, and watch each ledger posting appear. White page with a crimson accent, like a package landing page or interactive explainer.">
+<meta name="description" content="Charge the users of your Laravel app credits for the AI calls they make: hold before, charge after, release on failure, all in a tamper-evident double-entry ledger.">
+<link rel="canonical" href="https://ikidnapmyself.github.io/laravel-ai-billing/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Laravel AI billing: charge users credits for AI usage">
+<meta property="og:description" content="Hold the estimate, charge the real price, give back the rest. Every call charged once, failed calls free, every posting in a double-entry ledger.">
+<meta property="og:url" content="https://ikidnapmyself.github.io/laravel-ai-billing/">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#a3203f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23a3203f'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='white' stroke-width='3'/%3E%3Cpath d='M16 11v10' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Libre+Caslon+Text:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#130f11);--ink:light-dark(#17141a,#ece6e9);--soft:light-dark(#5f5a63,#a89fa5);--rule:light-dark(#e3dfe2,#2e262a);--panel:light-dark(#f6f3f4,#1c1619);--acc:light-dark(#a3203f,#ff8fa8);--accbg:light-dark(#a3203f,#5c1426);--tint:light-dark(#fbecef,#2a1a20);--onacc:#ffffff;--held:light-dark(#d98a1f,#f0b45c);--heldbg:light-dark(#fff3df,#33260f);--blue:light-dark(#1f47c4,#8aa6ff);--bluebg:light-dark(#e9eefb,#17213d);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;line-height:1.08;margin:0}
+h2{font-size:clamp(28px,3.4vw,40px);max-width:26ch}
+h3{font-size:18px;margin:0 0 8px;line-height:1.3}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--acc)}
+code,pre{font-family:var(--mono)}
+code{font-size:.92em;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}
+pre{overflow-x:auto;margin:0;background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:14px;font-size:14px;line-height:1.5}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+nav{border-bottom:1px solid var(--rule)}
+nav .wrap{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center}
+nav b{font-family:"Libre Caslon Text",Georgia,serif;font-weight:700;font-size:18px;margin-right:auto}
+nav a{text-decoration:none;color:var(--ink);font-weight:500}
+nav a:hover{color:var(--acc)}
+.hero{text-align:center;padding-block:clamp(48px,8vw,104px) clamp(24px,4vw,44px)}
+.hero h1{margin:0 auto;max-width:18ch;font-size:clamp(34px,5.4vw,60px)}
+.lede{font-size:clamp(19px,2.2vw,24px);color:var(--soft);margin:20px auto 0;max-width:38ch;line-height:1.4}
+.ctas{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:28px 0 22px}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:10px 24px;border-radius:999px;border:1px solid var(--acc);color:var(--acc);text-decoration:none;font-weight:600}
+.btn.main{background:var(--acc);color:var(--onacc)}
+.btn:hover{filter:brightness(1.08)}
+.install{display:flex;gap:8px;max-width:620px;margin:0 auto;text-align:left}
+.install code{flex:1;display:flex;align-items:center;background:var(--panel);border:1px solid var(--rule);border-radius:6px;padding:10px 12px;font-size:14px}
+.fine{font-size:14px;color:var(--soft);margin:10px auto 0}
+button{font:inherit;font-size:15px;color:inherit;min-height:44px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);padding:8px 14px;cursor:pointer;font-weight:500}
+button:hover{border-color:var(--acc);color:var(--acc)}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+button.main:hover{filter:brightness(1.08);color:var(--onacc)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.head{text-align:center;margin-bottom:24px}
+.head h2{margin:0 auto}
+.head p{margin:12px auto 0;color:var(--soft);font-size:18px}
+.lab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px}
+.ctl{display:grid;gap:14px;align-content:start}
+.tcard{border:1px solid var(--rule);border-radius:14px;padding:18px;display:grid;gap:12px}
+.tcard h3{margin:0;font-size:19px}
+.tcard p{margin:0;font-size:15px;color:var(--soft)}
+.pick{display:inline-flex;background:var(--panel);border:1px solid var(--rule);border-radius:999px;padding:4px;flex-wrap:wrap}
+.pick button{border:0;border-radius:999px;background:transparent;min-height:40px;padding:6px 16px}
+.pick button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts>*{flex:1 1 150px}
+.calls{display:grid;gap:8px}
+.call{border:1px solid var(--rule);border-radius:10px;padding:10px 12px;display:grid;gap:8px;background:var(--heldbg)}
+.call header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px}
+.call header b{font-weight:600}
+.call .acts button{min-height:40px;font-size:14px;padding:6px 10px}
+.empty{font-size:14px;color:var(--soft)}
+.view{display:grid;gap:16px;align-content:start}
+.wallet{border:1px solid var(--rule);border-radius:14px;padding:18px}
+.wallet h3{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
+.wallet h3 small{font-weight:400;font-size:13px;color:var(--soft)}
+.strip{display:flex;height:44px;border-radius:8px;overflow:hidden;background:var(--panel);margin:10px 0 12px}
+.strip i{display:block;height:100%;transition:width .35s ease}
+.strip .av{background:var(--acc)}.strip .hd{background:var(--held)}.strip .od{background:repeating-linear-gradient(45deg,var(--acc) 0 6px,transparent 6px 12px);opacity:.6}
+@media(prefers-reduced-motion:reduce){.strip i{transition:none}tr.new td{animation:none}}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.figs div{display:grid}
+.figs span{font-size:13px;color:var(--soft)}
+.figs b{font-size:24px;font-variant-numeric:tabular-nums;font-weight:600}
+.figs .a b{color:var(--acc)}.figs .h b{color:var(--held)}
+.house{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:14px;color:var(--soft);border-top:1px solid var(--rule);margin-top:14px;padding-top:12px}
+.house b{color:var(--ink);font-variant-numeric:tabular-nums}
+.msg{border-left:4px solid var(--acc);background:var(--tint);padding:10px 14px;border-radius:0 8px 8px 0;font-size:15px}
+.msg.warn{border-color:var(--held);background:var(--heldbg)}
+.msg b{display:block}
+.book{border:1px solid var(--rule);border-radius:14px;overflow:hidden}
+.book h3{padding:14px 16px 0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
+.book h3 small{font-weight:400;font-size:13px;color:var(--soft)}
+.book .scroll{max-height:360px;overflow-y:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--soft);font-size:13px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td .sub{display:block;font-size:12px;color:var(--soft);font-family:var(--mono)}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px 7px;white-space:nowrap}
+.tag.ai_hold{background:var(--heldbg);color:var(--held)}
+.tag.ai_charge{background:var(--tint);color:var(--acc)}
+.tag.ai_release{background:var(--panel);color:var(--soft)}
+.tag.ai_cost{background:var(--bluebg);color:var(--blue)}
+.tag.grant{background:var(--panel);color:var(--ink)}
+tr.new td{animation:flash 1.6s ease-out}
+@keyframes flash{from{background:color-mix(in srgb,var(--acc) 22%,transparent)}to{background:transparent}}
+.lines{display:grid;gap:2px;font-size:13px}
+.lines span{display:flex;justify-content:space-between;gap:10px}
+.lines em{font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lines .ovr{color:var(--acc);font-weight:600}
+.red{background:var(--accbg);color:var(--onacc)}
+.red h2{color:var(--onacc)}
+.ideas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:28px}
+.ideas div{border-top:3px solid rgba(255,255,255,.85);padding-top:14px}
+.ideas b{display:block;font-size:19px;margin-bottom:6px}
+.ideas span{opacity:.92;display:block}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 56px;align-items:start}
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0 8px}
+.codehead span{font-weight:600}
+.flow td:first-child{font-weight:600;white-space:nowrap}
+.flow td:nth-child(2){font-family:var(--mono);font-size:13px}
+.note{font-size:13px;color:var(--soft);margin-top:12px}
+.matrix td:not(:first-child){color:var(--acc)}
+.fam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+.fam a{display:block;border:1px solid var(--rule);border-radius:12px;padding:16px;text-decoration:none;color:var(--ink)}
+.fam a:hover{border-color:var(--acc)}
+.fam a b{display:block;font-family:var(--mono);font-size:14px;margin-bottom:6px;color:var(--acc)}
+.fam a span{font-size:15px;color:var(--soft)}
+.fam a.me{background:var(--tint);border-color:var(--acc)}
+footer{border-top:1px solid var(--rule);font-size:14px;color:var(--soft)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+[hidden]{display:none!important}
+@media(max-width:960px){.lab,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.ideas,.fam{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--soft)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<nav class="band" style="padding-block:14px">
+  <div class="wrap">
+    <b>laravel-ai-billing</b>
+    <a href="#try">Try it</a>
+    <a href="#flow">How credit moves</a>
+    <a href="#start">For developers</a>
+    <a href="#limits">What it isn't</a>
+    <a href="#checks">Checks</a>
+    <a href="https://github.com/ikidnapmyself/laravel-ai-billing">GitHub</a>
+  </div>
+</nav>
+
+<header class="band hero">
+  <div class="wrap">
+    <h1>Laravel AI billing: charge users credits for AI usage</h1>
+    <p class="lede">Hold the estimate before the call. Charge the real price after it. Give back the rest, or all of it when the call fails.</p>
+    <div class="ctas">
+      <a class="btn main" href="#try">Run a wallet</a>
+      <a class="btn" href="#start">Read the quick start</a>
+    </div>
+    <div class="install">
+      <code id="cmd">composer require ikidnapmyself/laravel-ai-billing</code>
+      <button type="button" data-copy="cmd">Copy</button>
+    </div>
+    <p class="fine">For Laravel 13 and PHP 8.4 or newer. MIT licensed.</p>
+  </div>
+</header>
+
+<section class="band" id="try" style="padding-top:8px">
+  <div class="wrap">
+    <div class="head">
+      <h2>One wallet, every way a call can end</h2>
+      <p>Ann has 5.00 in credit. Start calls, let them succeed, cost more than held or fail, and watch each posting land in the ledger.</p>
+    </div>
+    <div class="lab">
+      <div class="ctl">
+        <div class="tcard">
+          <h3>Holds cover</h3>
+          <div class="pick" role="group" aria-label="Holds cover">
+            <button type="button" data-per="call" aria-pressed="true">One call</button>
+            <button type="button" data-per="subject" aria-pressed="false">One piece of work</button>
+          </div>
+          <p id="perNote"></p>
+        </div>
+        <div class="tcard">
+          <h3>Start a call</h3>
+          <p>Estimated at 100,000 tokens in and 20,000 out, which holds 1.12.</p>
+          <div class="acts">
+            <button type="button" class="main" id="start1">Start a call</button>
+            <button type="button" id="newWork" hidden>New piece of work</button>
+          </div>
+        </div>
+        <div class="tcard">
+          <h3>Calls in flight</h3>
+          <div class="calls" id="calls"></div>
+        </div>
+        <div class="tcard">
+          <h3>Things that go wrong</h3>
+          <div class="acts">
+            <button type="button" id="sweep">An hour passes</button>
+            <button type="button" id="replay">Replay the last settle</button>
+            <button type="button" id="grant">Grant 5.00</button>
+            <button type="button" id="reset">Start over</button>
+          </div>
+        </div>
+      </div>
+      <div class="view">
+        <div class="wallet">
+          <h3>Ann's credit <small>credit ledger, EUR</small></h3>
+          <div class="strip" aria-hidden="true"><i class="av" id="barA"></i><i class="hd" id="barH"></i><i class="od" id="barO"></i></div>
+          <div class="figs">
+            <div class="a"><span>Wallet</span><b id="fW"></b></div>
+            <div class="h"><span>On hold</span><b id="fH"></b></div>
+            <div><span>Paid for AI</span><b id="fR"></b></div>
+            <div><span>Calls charged</span><b id="fC"></b></div>
+          </div>
+          <div class="house">House ledger, USD at list price: <span>AI cost <b id="hC"></b></span><span>Owed to the provider <b id="hP"></b></span></div>
+        </div>
+        <div class="msg" id="msg" role="status" aria-live="polite"></div>
+        <div class="book">
+          <h3>Ledger postings <small>newest first</small></h3>
+          <div class="scroll">
+            <table class="stack">
+              <thead><tr><th>Posting</th><th>Lines</th></tr></thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="note">Sample wallet in your browser. Prices follow the quick start: 2.80 and 14.00 per million tokens with a 100% markup, rounded up once.</p>
+  </div>
+</section>
+
+<section class="band red">
+  <div class="wrap">
+    <h2>Three promises the ledger keeps</h2>
+    <div class="ideas">
+      <div><b>Failed work is free</b><span>A call that fails or is rejected gives its whole hold back. The house still records what the provider billed it.</span></div>
+      <div><b>Charged exactly once</b><span>Every charge is keyed on the call's id, which exists before the call is made. A retried job or a replayed settle posts nothing more.</span></div>
+      <div><b>A served reply is paid for</b><span>When the real price is above the hold, the shortfall overdraws the wallet. The reply is never lost over it.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="flow">
+  <div class="wrap two">
+    <div>
+      <h2>Holds are ordinary postings</h2>
+      <p style="margin-top:16px">The ledger has no hold primitive, so a hold moves credit from the wallet to a held account and back. Each step is one posting that balances to zero, sits in a hash chain and passes the ledger's verifier.</p>
+      <p>The user side and the house side live in separate ledgers. Users pay in your currency, in minor units. The provider bills in its own, in nanos, so even a fraction of a cent stays exact. Nothing is converted inside a posting.</p>
+      <p>A hold left open by a worker that died is released by <code>ai-billing:sweep</code>. The sweeper and a late settle lock the same row, so only one of them closes it.</p>
+    </div>
+    <div class="scroll">
+      <table class="flow stack">
+        <thead><tr><th>Step</th><th>Posting</th><th>Lines</th></tr></thead>
+        <tbody>
+          <tr><td>authorize</td><td>ai_hold</td><td>wallet −H, ai.held +H</td></tr>
+          <tr><td>settle</td><td>ai_charge</td><td>ai.held −H, ai.revenue +P, wallet +(H−P)</td></tr>
+          <tr><td>void</td><td>ai_release</td><td>ai.held −H, wallet +H</td></tr>
+          <tr><td>any priced call</td><td>ai_cost</td><td>ai.cost +C, ai.payable.{provider} −C, in the house ledger</td></tr>
+        </tbody>
+      </table>
+      <p class="note">H is the hold, P the price, C what the provider bills. When P is above H the wallet line is negative and marked as an overdraw.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="start" style="background:var(--panel)">
+  <div class="wrap two">
+    <div>
+      <h2>For developers: swap the gate, keep your calls</h2>
+      <p style="margin-top:16px">The cost tracker sends every call through a gate. Point it at <code>LedgerGate</code>, name two ledgers, set a currency and your rates. Your calls stay as they are.</p>
+      <div class="codehead"><span>config/ai-cost-tracker.php</span><button type="button" data-copy="c1">Copy</button></div>
+      <pre id="c1">'gate' => Ikidnapmyself\AiBilling\LedgerGate::class,</pre>
+      <div class="codehead"><span>config/ai-billing.php</span><button type="button" data-copy="c2">Copy</button></div>
+      <pre id="c2">'currency' => 'EUR',
+
+'pricing' => [
+    'markup_bps' => 10_000,
+    'minimum' => 1,
+    'default_hold' => 100,
+    'rates' => [
+        'anthropic' => [
+            'claude-sonnet-4-5' => ['input' => 280, 'output' => 1_400],
+        ],
+    ],
+],</pre>
+    </div>
+    <div>
+      <div class="codehead" style="margin-top:0"><span>A call</span><button type="button" data-copy="c3">Copy</button></div>
+      <pre id="c3">$authorization = $tracker->authorize(new UsageRequest(
+    'anthropic', 'claude-sonnet-4-5', subject: $user, actor: $user,
+    estimate: new TokenUsage(inputTokens: 100_000, outputTokens: 20_000),
+));
+// 1.12 is on hold
+
+// Call the provider here.
+
+$tracker->settle($authorization, new TokenUsage(80_000, 10_000));
+// 0.73 charged, 0.39 back in the wallet</pre>
+      <div class="codehead"><span>Schedule</span><button type="button" data-copy="c4">Copy</button></div>
+      <pre id="c4">Schedule::command('ai-billing:sweep')->everyFifteenMinutes();
+Schedule::command('ai-billing:audit')->dailyAt('03:00');</pre>
+      <p class="note">Pricing by kind of work instead of by model? Bring your own <code>Pricer</code>. The <a href="https://github.com/ikidnapmyself/laravel-ai-billing#readme">README</a> has the whole quick start and an example.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="limits">
+  <div class="wrap two">
+    <div>
+      <h2>What it isn't</h2>
+      <p style="margin-top:16px">It charges what you configure. House costs are at list price, the tracker's estimate, and the provider's invoice is still the truth: record it in your own books, in another ledger.</p>
+      <p>It doesn't sell credit, convert currencies or decide your caps. Grants and purchases are postings your app makes. Daily caps come from an inner gate, the tracker's by default, which runs after the wallet check.</p>
+    </div>
+    <div>
+      <h3>Refusals your users can read</h3>
+      <table class="stack">
+        <thead><tr><th>Refusal</th><th>When</th></tr></thead>
+        <tbody>
+          <tr><td><code>OutOfCredit</code></td><td>The wallet is at 0 or below. Its message is yours, translated with <code>__()</code>.</td></tr>
+          <tr><td><code>NotPriced</code></td><td>The model or the work has no price.</td></tr>
+          <tr><td><code>UsageRefused</code></td><td>The inner gate's cap is reached, or the call has no one to charge.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="checks" style="background:var(--panel)">
+  <div class="wrap two">
+    <div>
+      <h2>Checked by GitHub Actions on every push</h2>
+      <p style="margin-top:16px">Pint, PHPStan at level 8 and the tests, on two PHP versions and three databases. On MySQL and PostgreSQL, forked processes race two calls on one wallet, a replayed settle, calls for one piece of work and the sweeper against a late settle.</p>
+    </div>
+    <table class="matrix">
+      <thead><tr><th>PHP</th><th>SQLite</th><th>MySQL 8.4</th><th>PostgreSQL 17</th></tr></thead>
+      <tbody><tr><td>8.4</td><td>tests</td><td>tests</td><td>tests</td></tr><tr><td>8.5</td><td>tests</td><td>tests</td><td>tests</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>One of three packages</h2>
+    <div class="fam">
+      <a href="https://github.com/ikidnapmyself/laravel-ai-cost-tracker"><b>laravel-ai-cost-tracker</b><span>Records every model call, prices its tokens and reconciles them with the provider.</span></a>
+      <a href="https://github.com/ikidnapmyself/laravel-double-entry-ledger"><b>laravel-double-entry-ledger</b><span>A tamper-evident, multi-currency double-entry ledger with a verifier.</span></a>
+      <a class="me" href="https://github.com/ikidnapmyself/laravel-ai-billing"><b>laravel-ai-billing</b><span>This one: joins the two, so users pay for the calls they make.</span></a>
+    </div>
+  </div>
+</section>
+
+<footer class="band" style="padding-block:24px">
+  <div class="wrap">
+    <span>laravel-ai-billing, MIT licensed</span>
+    <a href="https://github.com/ikidnapmyself/laravel-ai-billing">Source on GitHub</a>
+  </div>
+</footer>
+
+<script>
+{
+  const EST = 112, OK = {p: 73, c: 390000000, t: '80,000 in, 10,000 out'}, BIG = {p: 196, c: 1050000000, t: '200,000 in, 30,000 out'}, REJ = {c: 390000000};
+  const $ = id => document.getElementById(id);
+  const eur = c => (c < 0 ? '−' : '') + (Math.abs(c) / 100).toFixed(2);
+  const usd = n => '$' + (n / 1e9).toFixed(2);
+  let s;
+
+  const fresh = () => ({wallet: 500, held: 0, revenue: 0, charged: 0, cost: 0, per: 'call', work: 1, holds: [], calls: [], rows: [], seq: 0, last: null, msg: null});
+
+  const post = (type, key, lines) => s.rows.unshift({id: ++s.seq, type, key, lines});
+  const say = (title, body, warn) => s.msg = {title, body, warn};
+  const openHold = w => s.holds.find(h => h.open && h.work === w);
+
+  function start() {
+    const shared = s.per === 'subject' && openHold(s.work);
+    if (!shared && s.wallet <= 0) return say('Refused: OutOfCredit', "You're out of credit. Nothing was sent to the provider, and nothing was posted.", true);
+    let hold = shared;
+    if (!hold) {
+      const amount = Math.min(EST, s.wallet);
+      hold = {id: 'h' + (s.holds.length + 1), amount, open: true, work: s.work, per: s.per};
+      s.holds.push(hold);
+      s.wallet -= amount; s.held += amount;
+      post('ai_hold', 'ai:hold:' + hold.id, [['wallet', -amount], ['ai.held', amount]]);
+      say('Held ' + eur(amount), amount < EST ? 'The wallet had less than the estimate, so it holds what it has. The rest will overdraw it if the call succeeds.' : 'Credit set aside before the call. The provider is called next.');
+    } else {
+      say('Reused the hold of work #' + s.work, 'The work already has an open hold, so this call needs no new credit. Nothing was posted.');
+    }
+    s.calls.push({id: 'c' + (s.calls.length + 1), hold: hold.id, work: s.work, done: false});
+  }
+
+  function settle(call, r) {
+    const hold = s.holds.find(h => h.id === call.hold);
+    const H = hold.open ? hold.amount : 0, P = r.p;
+    const lines = [];
+    if (H) lines.push(['ai.held', -H]);
+    lines.push(['ai.revenue', P]);
+    if (H !== P) lines.push(['wallet', H - P, H < P]);
+    post('ai_charge', 'ai:charge:' + call.id, lines);
+    post('ai_cost', 'ai:cost:' + call.id, [['ai.cost', r.c, 0, 1], ['ai.payable.anthropic', -r.c, 0, 1]]);
+    s.held -= H; s.wallet += H - P; s.revenue += P; s.charged++; s.cost += r.c;
+    if (hold.open) hold.open = false;
+    call.done = true; s.last = call;
+    say('Charged ' + eur(P), H === 0 ? 'Its hold was already closed, so the price came straight from the wallet. Charged once all the same.'
+      : P > H ? 'The price was above the hold, so the wallet went ' + eur(P - H) + ' further down, marked as an overdraw. The reply is kept.'
+      : eur(H - P) + ' of the hold went back to the wallet in the same posting.', P > H);
+  }
+
+  function fail(call, rejected) {
+    const hold = s.holds.find(h => h.id === call.hold);
+    if (hold.open && hold.per === 'call') {
+      hold.open = false; s.held -= hold.amount; s.wallet += hold.amount;
+      post('ai_release', 'ai:release:' + hold.id, [['ai.held', -hold.amount], ['wallet', hold.amount]]);
+    }
+    if (rejected) { post('ai_cost', 'ai:cost:' + call.id, [['ai.cost', REJ.c, 0, 1], ['ai.payable.anthropic', -REJ.c, 0, 1]]); s.cost += REJ.c; }
+    call.done = true;
+    say(rejected ? 'Rejected reply: Ann pays nothing' : 'Failed call: Ann pays nothing',
+      (hold.per === 'call' ? 'The whole hold went back to the wallet.' : 'The hold stays open for the next attempt at this work.') + (rejected ? ' The provider billed the house for the reply, so its cost is posted to the house ledger.' : ''));
+  }
+
+  function sweep() {
+    const stale = s.holds.filter(h => h.open);
+    if (!stale.length) return say('Nothing to sweep', 'Every hold is closed or still in use.');
+    for (const h of stale) {
+      h.open = false; s.held -= h.amount; s.wallet += h.amount;
+      post('ai_release', 'ai:release:' + h.id, [['ai.held', -h.amount], ['wallet', h.amount]]);
+    }
+    say('Released ' + stale.length + (stale.length === 1 ? ' hold' : ' holds'), 'A worker died before it settled or voided. If its call settles late, it is still charged once, from the wallet.');
+  }
+
+  function render() {
+    const total = Math.max(s.wallet, 0) + s.held + Math.max(-s.wallet, 0), base = Math.max(total, 500);
+    $('barA').style.width = Math.max(s.wallet, 0) / base * 100 + '%';
+    $('barH').style.width = s.held / base * 100 + '%';
+    $('barO').style.width = Math.max(-s.wallet, 0) / base * 100 + '%';
+    $('fW').textContent = eur(s.wallet); $('fH').textContent = eur(s.held); $('fR').textContent = eur(s.revenue); $('fC').textContent = s.charged;
+    $('hC').textContent = usd(s.cost); $('hP').textContent = usd(s.cost);
+    for (const b of document.querySelectorAll('[data-per]')) b.setAttribute('aria-pressed', b.dataset.per === s.per);
+    $('newWork').hidden = s.per !== 'subject';
+    $('perNote').textContent = s.per === 'call'
+      ? 'Each call gets its own hold. A failed call releases it.'
+      : 'Work #' + s.work + ': retries share one hold until a call succeeds. A failed attempt keeps it open.';
+    const live = s.calls.filter(c => !c.done);
+    $('calls').innerHTML = live.length ? live.map(c => `<div class="call"><header><b>Call ${c.id.slice(1)}</b><span>${s.per === 'subject' || c.work > 1 ? 'work #' + c.work + ', ' : ''}hold ${c.hold.slice(1)}</span></header><div class="acts">
+      <button type="button" data-act="ok" data-id="${c.id}">Succeeds, 0.73</button>
+      <button type="button" data-act="big" data-id="${c.id}">Costs more, 1.96</button>
+      <button type="button" data-act="rej" data-id="${c.id}">Reply rejected</button>
+      <button type="button" data-act="fail" data-id="${c.id}">Fails</button></div></div>`).join('') : '<p class="empty">None. Start a call.</p>';
+    $('replay').disabled = !s.last;
+    const m = s.msg;
+    $('msg').hidden = !m;
+    if (m) { $('msg').className = 'msg' + (m.warn ? ' warn' : ''); $('msg').innerHTML = `<b>${m.title}</b>${m.body}`; }
+    $('rows').innerHTML = s.rows.map((r, i) => `<tr${i === 0 && r.id === s.seq ? ' class="new"' : ''}><td><span class="tag ${r.type}">${r.type}</span><span class="sub">${r.key}</span></td><td><div class="lines">${r.lines.map(([a, v, o, nanos]) => `<span><code>${a}</code><em${o ? ' class="ovr"' : ''}>${v > 0 ? '+' : '−'}${nanos ? Math.abs(v).toLocaleString('en') + ' nanos' : (Math.abs(v) / 100).toFixed(2)}${o ? ' overdraw' : ''}</em></span>`).join('')}</div></td></tr>`).join('');
+  }
+
+  function reset() {
+    s = fresh();
+    post('grant', 'grant:ann', [['issuance', -500], ['wallet', 500]]);
+    say('Ann has 5.00', 'Granted by your app as an ordinary posting. Start a call to see a hold.');
+  }
+
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.copy) {
+      const text = $(b.dataset.copy).textContent;
+      navigator.clipboard?.writeText(text).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1500); }, () => {});
+      return;
+    }
+    if (b.dataset.per) { if (s.calls.some(c => !c.done) || s.holds.some(h => h.open)) { say('Finish the calls in flight first', 'Holds of the other kind are still open.', true); } else { s.per = b.dataset.per; s.msg = null; } }
+    else if (b.dataset.act) {
+      const c = s.calls.find(x => x.id === b.dataset.id);
+      ({ok: () => settle(c, OK), big: () => settle(c, BIG), rej: () => fail(c, true), fail: () => fail(c, false)})[b.dataset.act]();
+    }
+    else if (b.id === 'start1') start();
+    else if (b.id === 'newWork') { s.work++; say('Work #' + s.work, 'Its first call will place a new hold.'); }
+    else if (b.id === 'sweep') sweep();
+    else if (b.id === 'replay') say('Replayed: nothing posted', 'Settle ran again for call ' + s.last.id.slice(1) + '. Its charge key ai:charge:' + s.last.id + ' already exists, so the ledger returned the original.');
+    else if (b.id === 'grant') { s.wallet += 500; post('grant', 'grant:' + s.seq, [['issuance', -500], ['wallet', 500]]); say('Granted 5.00', 'An ordinary posting from your app.'); }
+    else if (b.id === 'reset') reset();
+    else return;
+    render();
+  });
+
+  reset();
+  render();
+}
+</script>
+</body>
+</html>
