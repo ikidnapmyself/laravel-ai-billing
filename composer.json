@@ -1,0 +1,79 @@
+{
+    "name": "ikidnapmyself/laravel-ai-billing",
+    "description": "Laravel AI billing: charge users credits for AI usage, with holds, settlement and provider costs posted to a double-entry ledger",
+    "keywords": ["ai", "billing", "credits", "usage-based-billing", "metering", "llm", "ledger", "laravel"],
+    "type": "library",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Burak"
+        }
+    ],
+    "repositories": {
+        "cost-tracker": {
+            "type": "path",
+            "url": "../laravel-ai-cost-tracker",
+            "options": {
+                "versions": {
+                    "ikidnapmyself/laravel-ai-cost-tracker": "0.1.0"
+                }
+            }
+        },
+        "ledger": {
+            "type": "path",
+            "url": "../laravel-double-entry-ledger",
+            "options": {
+                "versions": {
+                    "ikidnapmyself/laravel-double-entry-ledger": "0.1.0"
+                }
+            }
+        }
+    },
+    "require": {
+        "php": "^8.4",
+        "ikidnapmyself/laravel-ai-cost-tracker": "^0.1",
+        "ikidnapmyself/laravel-double-entry-ledger": "^0.1",
+        "illuminate/console": "^13.0",
+        "illuminate/contracts": "^13.0",
+        "illuminate/database": "^13.0",
+        "illuminate/support": "^13.0",
+        "nesbot/carbon": "^3.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.20",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.0",
+        "pestphp/pest-plugin-laravel": "^5.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Ikidnapmyself\\AiBilling\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Ikidnapmyself\\AiBilling\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Ikidnapmyself\\AiBilling\\AiBillingServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "pest",
+        "lint": "pint --test",
+        "analyse": "phpstan analyse --memory-limit=1G"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
