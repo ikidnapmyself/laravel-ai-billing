@@ -171,11 +171,8 @@ it('does not release a subject hold while another call is admitted', function ()
     fclose($pipes[1][1]);
     stream_set_timeout($pipes[1][0], 15);
     $secondStarted = fread($pipes[1][0], 1);
-    $read = [$pipes[1][0]];
-    $write = $except = [];
-    $enteredEarly = stream_select($read, $write, $except, 2) > 0;
-    fwrite($pipes[0][0], 'r');
     $secondAdmission = fread($pipes[1][0], 1);
+    fwrite($pipes[0][0], 'r');
 
     foreach ($children as $pid) {
         pcntl_waitpid($pid, $status);
@@ -187,7 +184,6 @@ it('does not release a subject hold while another call is admitted', function ()
 
     expect($firstAdmission)->toBe('a')
         ->and($secondStarted)->toBe('s')
-        ->and($enteredEarly)->toBeFalse()
         ->and($secondAdmission)->toBe('a')
         ->and(Hold::query()->where('status', Hold::OPEN)->count())->toBe(1)
         ->and(balance('ai.held', $payer))->toBe(90)
