@@ -16,7 +16,7 @@ This is a report, not a fix. No production code or public API was changed. Sever
 - **Location:** `src/Holds/Holds.php:91-119`.
 - **Scenario:** With a zero estimate and zero price, the hold closes but the `held !== 0 || price !== 0` branch creates neither a posting nor a call link. If pricing changes before that call is replayed, the missing charge link lets the retry charge the new price, despite the original successful settlement.
 - **Proposed fix:** Persist an atomic, unique settlement marker for every call, including zero-value settlements, and use the original settled result on replay. Keep the marker and hold transition on the ledger connection.
-- **Regression:** `tests/Feature/LedgerGateTest.php:191` (added, not run).
+- **Regression:** `tests/Feature/LedgerGateTest.php:219` (added, not run).
 
 ## Medium
 
@@ -25,7 +25,7 @@ This is a report, not a fix. No production code or public API was changed. Sever
 - **Location:** `src/LedgerGate.php:56-80`, `src/Holds/Holds.php:91-115` and `src/Holds/Holds.php:298-314`.
 - **Scenario:** If an application accepts a caller-supplied or deserialized authorization, the caller can replace its reference with another payer's hold ID. Settlement uses the referenced hold's accounts without comparing its payer or subject to the authorization, and keys the charge on the supplied call ID without checking it against the authorization ID. Void likewise releases the referenced per-call hold. This is not a claim that the package itself exposes an unauthenticated endpoint.
 - **Proposed fix:** Treat authorizations as trusted server-side state; additionally verify the call ID, payer, subject and hold association before settlement or release, and reject mismatches. Document the trust boundary and use an authenticated or server-stored binding if references cross it.
-- **Regression:** `tests/Feature/LedgerGateTest.php:208` (added, not run).
+- **Regression:** `tests/Feature/LedgerGateTest.php:236` (added, not run).
 
 ### M2. A sweeper can release a freshly extended subject hold
 
@@ -40,6 +40,20 @@ This is a report, not a fix. No production code or public API was changed. Sever
 - **Scenario:** A custom inner gate reserves quota and returns its reservation ID as the authorization reference. Billing replaces that reference with its hold ID, then passes `null` to the inner gate on settle or void. The inner gate cannot find its reservation to settle or release it. The README documents that the reference is not kept, but the configurable `UsageGate` integration permits gates that need it.
 - **Proposed fix:** Persist the inner reference alongside the billing hold or authorization and restore it for both callbacks, including retries. Consider durable recovery and compensation if hold placement fails after inner authorization.
 - **Regression:** `tests/Feature/LedgerGateTest.php:150` (added, not run).
+
+### M4. A stateful inner reservation can survive a refused authorization
+
+- **Location:** `src/LedgerGate.php:47-53`, `src/Holds/Holds.php:250-255`.
+- **Scenario:** With `require_full`, a wallet can pass the initial positive-balance check but fail the locked estimate check. If the inner gate reserved quota during its authorization, billing throws without completing or compensating that reservation. Concurrent depletion or a database error can produce the same gap.
+- **Proposed fix:** Coordinate the two authorization steps and compensate any successful reservation if the subsequent step fails, preserving the inner reference and handling compensation failures durably.
+- **Regression:** `tests/Feature/LedgerGateTest.php:176` (added, not run). The default cap-only gate is stateless; the impact requires a stateful inner gate.
+
+### M5. A zero-value subject hold bypasses the empty-wallet check
+
+- **Location:** `src/LedgerGate.php:47-48`, `src/Holds/Holds.php:231-241` and `:250-263`.
+- **Scenario:** A call with a zero estimate opens a subject hold for zero. Another call exhausts the wallet. A later call for the first subject bypasses the balance check solely because that zero-value hold is open, and may settle for a positive price by overdrawing the wallet without any credit reserved for it.
+- **Proposed fix:** Define and enforce the reuse policy for zero-value holds; if an empty wallet must be refused without a positive reservation, recheck the balance under the appropriate locks before authorizing that reuse.
+- **Regression:** `tests/Feature/LedgerGateTest.php:318` (added, not run).
 
 ## Low
 

@@ -173,6 +173,34 @@ it('preserves the inner gate reference until settlement', function () {
     expect($inner->settledReference)->toBe('inner-reference');
 });
 
+it('does not leave an inner reservation when hold placement fails', function () {
+    $inner = new class implements UsageGate
+    {
+        public bool $reserved = false;
+
+        public function authorize(UsageRequest $request): Authorization
+        {
+            $this->reserved = true;
+
+            return (new Authorization($request))->withReference('inner-reference');
+        }
+
+        public function settle(Authorization $authorization, ModelCall $call): void {}
+
+        public function void(Authorization $authorization, ModelCall $call): void
+        {
+            $this->reserved = false;
+        }
+    };
+    app()->instance($inner::class, $inner);
+    config(['ai-billing.inner_gate' => $inner::class, 'ai-billing.holds.require_full' => true]);
+    $other = user('bob');
+    grant($other, 1);
+
+    expect(fn () => authorize(usage($other)))->toThrow(OutOfCredit::class)
+        ->and($inner->reserved)->toBeFalse();
+});
+
 it('charges a replayed settle once', function () {
     $authorization = authorize(usage(user()));
     $call = settle($authorization);
@@ -285,6 +313,21 @@ it('lets a subject reuse its hold when everything else is held', function () {
 
     expect(balance('wallet', user()))->toBe(0)
         ->and(authorize(usage(user(), $work))->reference)->toBe(Hold::query()->value('id'));
+});
+
+it('refuses to reuse a zero-value subject hold when the wallet is empty', function () {
+    config([
+        'ai-billing.holds.per' => 'subject',
+        'ai-billing.pricing.minimum' => 0,
+        'ai-billing.pricing.default_hold' => 0,
+    ]);
+    $work = document();
+    $authorization = authorize(usage(user(), $work));
+    authorize(usage(user(), estimate: new TokenUsage(10_000_000, 1_000_000)));
+
+    expect(holdOf($authorization)->amount)->toBe(0)
+        ->and(balance('wallet', user()))->toBe(0)
+        ->and(fn () => authorize(usage(user(), $work, new TokenUsage(1_000, 100))))->toThrow(OutOfCredit::class);
 });
 
 it('releases the open hold of a subject that is given up', function () {
