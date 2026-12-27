@@ -21,12 +21,16 @@ final class BillingDatabase
     }
 
     /**
-     * @param  'holds'|'call_postings'  $name
+     * @param  'holds'|'call_postings'|'inner_references'  $name
      */
     public static function table(string $name): string
     {
         $table = config("ai-billing.tables.{$name}");
 
-        return is_string($table) && $table !== '' ? $table : ($name === 'holds' ? 'ai_billing_holds' : 'ai_call_postings');
+        return is_string($table) && $table !== '' ? $table : match ($name) {
+            'holds' => 'ai_billing_holds',
+            'call_postings' => 'ai_call_postings',
+            'inner_references' => 'ai_billing_inner_references',
+        };
     }
 }

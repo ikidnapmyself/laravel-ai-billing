@@ -16,6 +16,8 @@ use OverflowException;
  */
 final class RatePricer implements Pricer
 {
+    private const DIVISOR = 1_000_000 * 10_000;
+
     public function __construct(private Repository $config) {}
 
     public function estimate(UsageRequest $request): int
@@ -45,21 +47,70 @@ final class RatePricer implements Pricer
         $tokens = 0;
 
         if ($usage !== null) {
-            $cost = self::add(
-                self::add(self::mul($usage->uncachedInputTokens(), $rate['input']), self::mul($usage->cacheReadTokens ?? 0, $rate['cache_read'])),
-                self::add(self::mul($usage->cacheWriteTokens ?? 0, $rate['cache_write']), self::mul($usage->outputTokens, $rate['output'])),
-            );
-            $multiplier = self::add(10_000, $this->setting('markup_bps'));
-            $divisor = 1_000_000 * 10_000;
-            // cost × multiplier ÷ divisor, split at the divisor so the product can't overflow when the price fits.
-            $remainder = self::mul($cost % $divisor, $multiplier);
-            $tokens = self::add(
-                self::mul(intdiv($cost, $divisor), $multiplier),
-                intdiv($remainder, $divisor) + ($remainder % $divisor > 0 ? 1 : 0),
-            );
+            $cost = [0, 0];
+            foreach ([
+                [$usage->uncachedInputTokens(), $rate['input']],
+                [$usage->cacheReadTokens ?? 0, $rate['cache_read']],
+                [$usage->cacheWriteTokens ?? 0, $rate['cache_write']],
+                [$usage->outputTokens, $rate['output']],
+            ] as [$count, $price]) {
+                $cost = self::addParts($cost, self::mulDiv($count, $price));
+            }
+
+            $base = self::scaleParts($cost, 10_000);
+            $markup = self::scaleParts($cost, $this->setting('markup_bps'));
+            [$whole, $remainder] = self::addParts($base, $markup);
+            $tokens = self::add($whole, $remainder > 0 ? 1 : 0);
         }
 
         return self::add($rate['per_call'], max($this->setting('minimum'), $tokens));
+    }
+
+    /**
+     * @return array{int, int} Quotient and remainder of the product divided by DIVISOR.
+     */
+    private static function mulDiv(int $a, int $b): array
+    {
+        $result = [0, 0];
+        $part = [intdiv($a, self::DIVISOR), $a % self::DIVISOR];
+
+        while ($b > 0) {
+            if ($b % 2 === 1) {
+                $result = self::addParts($result, $part);
+            }
+            $b = intdiv($b, 2);
+            if ($b > 0) {
+                $part = self::addParts($part, $part);
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array{int, int}  $parts
+     * @return array{int, int}
+     */
+    private static function scaleParts(array $parts, int $factor): array
+    {
+        [$whole, $remainder] = self::mulDiv($parts[1], $factor);
+
+        return [self::add(self::mul($parts[0], $factor), $whole), $remainder];
+    }
+
+    /**
+     * @param  array{int, int}  $a
+     * @param  array{int, int}  $b
+     * @return array{int, int}
+     */
+    private static function addParts(array $a, array $b): array
+    {
+        $remainder = $a[1] + $b[1];
+
+        return [
+            self::add(self::add($a[0], $b[0]), intdiv($remainder, self::DIVISOR)),
+            $remainder % self::DIVISOR,
+        ];
     }
 
     /**

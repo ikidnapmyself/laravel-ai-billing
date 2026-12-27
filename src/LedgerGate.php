@@ -24,13 +24,11 @@ use Throwable;
  * Charges the actor of each call from their wallet. Authorize holds the estimated price, settle charges the real
  * price and gives back the rest, void gives back the hold. The house's cost goes to the provider's payable.
  *
- * The authorization's reference is the hold id, followed by the inner gate's own reference when it gave one. The
- * inner gate runs once the hold is placed, and a refusal there releases a hold placed for this call.
+ * The authorization's reference is the hold id. The inner gate's reference is stored by call id, so it survives
+ * retries without extending the tracker's reference. A refusal releases a hold placed for this call.
  */
 final class LedgerGate implements UsageGate
 {
-    private const SEPARATOR = ':';
-
     public function __construct(
         private Holds $holds,
         private Pricer $pricer,
@@ -58,6 +56,13 @@ final class LedgerGate implements UsageGate
 
             try {
                 $inner = $this->inner()?->authorize($request);
+
+                if ($inner?->reference !== null) {
+                    BillingDatabase::connection()->table(BillingDatabase::table('inner_references'))->insert([
+                        'call_id' => $inner->id,
+                        'reference' => $inner->reference,
+                    ]);
+                }
             } catch (Throwable $refused) {
                 if ($hold->wasRecentlyCreated) {
                     $this->holds->release($hold);
@@ -67,9 +72,7 @@ final class LedgerGate implements UsageGate
                 return $refused;
             }
 
-            return ($inner ?? new Authorization($request))->withReference(
-                $inner?->reference === null ? $hold->id : $hold->id.self::SEPARATOR.$inner->reference,
-            );
+            return ($inner ?? new Authorization($request))->withReference($hold->id);
         };
 
         // Keep the subject hold locked until admission or cleanup is complete.
@@ -86,7 +89,7 @@ final class LedgerGate implements UsageGate
     {
         $this->holds->settle($this->hold($authorization, $call), $call, $this->pricer->price($call), $authorization->request->actor);
         $this->holds->cost($call);
-        $this->inner()?->settle($authorization->withReference(self::innerReference($authorization->reference)), $call);
+        $this->inner()?->settle($authorization->withReference($this->innerReference($authorization)), $call);
     }
 
     /**
@@ -101,7 +104,7 @@ final class LedgerGate implements UsageGate
         }
 
         $this->holds->cost($call);
-        $this->inner()?->void($authorization->withReference(self::innerReference($authorization->reference)), $call);
+        $this->inner()?->void($authorization->withReference($this->innerReference($authorization)), $call);
     }
 
     /**
@@ -113,7 +116,7 @@ final class LedgerGate implements UsageGate
             throw new LogicException("Call {$call->id} isn't the call of authorization {$authorization->id}.");
         }
 
-        $id = explode(self::SEPARATOR, (string) $authorization->reference, 2)[0];
+        $id = explode(':', (string) $authorization->reference, 2)[0];
         $hold = Str::isUuid($id) ? Hold::query()->find($id) : null;
         $request = $authorization->request;
 
@@ -128,9 +131,16 @@ final class LedgerGate implements UsageGate
         return $hold;
     }
 
-    private static function innerReference(?string $reference): ?string
+    private function innerReference(Authorization $authorization): ?string
     {
-        return explode(self::SEPARATOR, (string) $reference, 2)[1] ?? null;
+        $stored = BillingDatabase::connection()->table(BillingDatabase::table('inner_references'))
+            ->where('call_id', $authorization->id)->value('reference');
+
+        if ($stored !== null && ! is_string($stored)) {
+            throw new LogicException("The inner reference for call {$authorization->id} is not a string.");
+        }
+
+        return $stored ?? (explode(':', (string) $authorization->reference, 2)[1] ?? null);
     }
 
     private function per(): string

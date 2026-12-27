@@ -6,12 +6,13 @@ use Ikidnapmyself\AiCostTracker\Gates\CapOnlyGate;
 return [
 
     /*
-     * The tables holds and call postings are kept in. They live on the ledger's connection, so a hold and its
-     * posting commit together.
+     * The tables holds, call postings and inner references are kept in. They live on the ledger's connection, so a
+     * hold and its posting commit together.
      */
     'tables' => [
         'holds' => 'ai_billing_holds',
         'call_postings' => 'ai_call_postings',
+        'inner_references' => 'ai_billing_inner_references',
     ],
 
     /*

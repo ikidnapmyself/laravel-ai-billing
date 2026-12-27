@@ -147,14 +147,16 @@ it('wraps an inner gate and refuses an empty wallet before the cap', function ()
     expect(fn () => authorize(usage($broke)))->toThrow(OutOfCredit::class);
 });
 
-it('preserves the inner gate reference until settlement', function () {
-    $inner = new class implements UsageGate
+it('preserves the inner gate reference until settlement', function (string $reference) {
+    $inner = new class($reference) implements UsageGate
     {
         public ?string $settledReference = null;
 
+        public function __construct(private string $reference) {}
+
         public function authorize(UsageRequest $request): Authorization
         {
-            return (new Authorization($request))->withReference('inner-reference');
+            return (new Authorization($request))->withReference($this->reference);
         }
 
         public function settle(Authorization $authorization, ModelCall $call): void
@@ -170,7 +172,59 @@ it('preserves the inner gate reference until settlement', function () {
 
     settle($authorization, 1_000, 100);
 
-    expect($inner->settledReference)->toBe('inner-reference');
+    expect($inner->settledReference)->toBe($reference);
+})->with(['inner-reference', '']);
+
+it('preserves long inner references per call across shared holds and retries', function () {
+    $inner = new class implements UsageGate
+    {
+        public int $authorized = 0;
+
+        public array $settled = [];
+
+        public array $voided = [];
+
+        public function authorize(UsageRequest $request): Authorization
+        {
+            return (new Authorization($request))->withReference(str_repeat((string) ++$this->authorized, 190).':');
+        }
+
+        public function settle(Authorization $authorization, ModelCall $call): void
+        {
+            $this->settled[] = $authorization->reference;
+
+            if (count($this->settled) === 1) {
+                throw new RuntimeException('Retry settlement.');
+            }
+        }
+
+        public function void(Authorization $authorization, ModelCall $call): void
+        {
+            $this->voided[] = $authorization->reference;
+        }
+    };
+    app()->instance($inner::class, $inner);
+    config(['ai-billing.inner_gate' => $inner::class, 'ai-billing.holds.per' => 'subject']);
+    $subject = document();
+    $first = authorize(usage(user(), $subject));
+    $second = authorize(usage(user(), $subject));
+
+    expect($first->reference)->toBe($second->reference)
+        ->and(strlen($first->reference))->toBe(36);
+
+    $call = settle($first, 1_000, 100);
+    $voided = app(Tracker::class)->void($second);
+
+    expect($call)->not->toBeNull()
+        ->and($call->reference)->toBe($first->reference)
+        ->and($call->settlement_failed_at)->not->toBeNull()
+        ->and($voided)->not->toBeNull()
+        ->and($inner->voided)->toBe([str_repeat('2', 190).':']);
+
+    expect(app(Tracker::class)->retry($call->fresh()))->toBeTrue()
+        ->and(app(Tracker::class)->retry($voided->fresh()))->toBeTrue()
+        ->and($inner->settled)->toBe([str_repeat('1', 190).':', str_repeat('1', 190).':'])
+        ->and($inner->voided)->toBe([str_repeat('2', 190).':', str_repeat('2', 190).':']);
 });
 
 it('does not leave an inner reservation when hold placement fails', function () {

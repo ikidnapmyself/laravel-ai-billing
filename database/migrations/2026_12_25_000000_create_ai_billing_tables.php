@@ -52,10 +52,16 @@ return new class extends Migration
             $table->unique(['call_id', 'kind']);
             $table->index('created_at');
         });
+
+        Schema::create(BillingDatabase::table('inner_references'), function (Blueprint $table) {
+            $table->uuid('call_id')->primary();
+            $table->text('reference');
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists(BillingDatabase::table('inner_references'));
         Schema::dropIfExists(BillingDatabase::table('call_postings'));
         Schema::dropIfExists(BillingDatabase::table('holds'));
     }

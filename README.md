@@ -160,7 +160,7 @@ The user ledger holds these accounts, all in `currency`:
 
 H is the hold, P the price, C what the provider bills. When P is above H, the `wallet` line is negative and marked as an overdraw.
 
-Each call's charge and cost are linked to their ledger transactions in `ai_call_postings`, one row per call and kind. A hold's state is in `ai_billing_holds`. Both tables live on the ledger's connection, so a hold and its posting commit together.
+Each call's charge and cost are linked to their ledger transactions in `ai_call_postings`, one row per call and kind. A hold's state is in `ai_billing_holds`. Inner gate references are stored by call in `ai_billing_inner_references`. These tables live on the ledger's connection, so a hold and its posting commit together.
 
 ## Holds
 
@@ -204,7 +204,7 @@ The tracker gives every authorization a UUID, and the call's record takes the sa
 - `NotPriced` when the model has no rate.
 - `UsageRefused` when the request has no actor, since there's no one to charge.
 
-The wallet is checked first and the hold placed. Then the inner gate in `inner_gate` runs, by default the tracker's `CapOnlyGate` with its daily caps. Set it to null for none, or to your own gate for limits that aren't about credit. If the inner gate refuses, the hold placed for this call is released. The inner gate's own reference rides after the hold id in the authorization's reference, as `{hold id}:{inner reference}`, and it gets it back on settle and void.
+The wallet is checked first and the hold placed. Then the inner gate in `inner_gate` runs, by default the tracker's `CapOnlyGate` with its daily caps. Set it to null for none, or to your own gate for limits that aren't about credit. If the inner gate refuses, the hold placed for this call is released. The inner gate's reference is stored separately by call id and returned to it on settle and void, including retries.
 
 ## Pricing
 
@@ -297,7 +297,7 @@ It fails when it finds anything. `Ikidnapmyself\AiBilling\Audits\Audits` returns
 | `out_of_credit_message` | `You're out of credit.` | The refusal users see. |
 | `pricer` | `RatePricer::class` | |
 | `pricing.*` | | Rates, markup, minimum and default hold. |
-| `tables.*` | `ai_billing_holds`, `ai_call_postings` | |
+| `tables.*` | `ai_billing_holds`, `ai_call_postings`, `ai_billing_inner_references` | |
 
 The ledger's verifier covers every posting this package makes. Run `ledger:verify` as its README describes.
 
