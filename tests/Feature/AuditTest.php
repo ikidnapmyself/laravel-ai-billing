@@ -21,6 +21,19 @@ it('finds nothing when accepted calls were charged and failed ones were not', fu
     $this->artisan('ai-billing:audit', ['--date' => CarbonImmutable::now('UTC')->toDateString()])->assertSuccessful();
 });
 
+it('does not report a successfully settled zero-price call as uncharged', function () {
+    config(['ai-billing.pricing' => [
+        'markup_bps' => 0,
+        'minimum' => 0,
+        'default_hold' => 0,
+        'rates' => ['anthropic' => ['claude-test' => ['input' => 0, 'output' => 0]]],
+    ]]);
+
+    settle(authorize(usage(user())), 1, 1);
+
+    expect(app(Audits::class)->run(CarbonImmutable::now('UTC')))->toBe([]);
+});
+
 it('finds an accepted call that was not charged', function () {
     $call = settle(authorize(usage(user())));
     CallPosting::query()->where('call_id', $call->id)->where('kind', 'charge')->delete();

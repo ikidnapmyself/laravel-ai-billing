@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $kind
  * @property string|null $hold_id
  * @property string $ledger
- * @property string $transaction_id
+ * @property string|null $transaction_id
  * @property int $amount
  * @property string $currency
  * @property CarbonImmutable $created_at

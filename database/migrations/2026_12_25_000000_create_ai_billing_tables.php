@@ -28,6 +28,8 @@ return new class extends Migration
             $table->uuid('held_account_id');
             $table->bigInteger('amount');
             $table->bigInteger('charged')->nullable();
+            // Calls that reused an open hold per subject after the call that placed it.
+            $table->unsignedInteger('reuses')->default(0);
             $table->string('status', 16);
             $table->uuid('placed_transaction_id')->nullable();
             $table->uuid('closed_transaction_id')->nullable();
@@ -45,17 +47,23 @@ return new class extends Migration
             $table->string('kind', 16);
             $table->uuid('hold_id')->nullable()->index();
             $table->string('ledger', 64);
-            $table->uuid('transaction_id');
+            $table->uuid('transaction_id')->nullable();
             $table->bigInteger('amount');
             $table->char('currency', 3);
             $table->dateTime('created_at', 6);
             $table->unique(['call_id', 'kind']);
             $table->index('created_at');
         });
+
+        Schema::create(BillingDatabase::table('inner_references'), function (Blueprint $table) {
+            $table->uuid('call_id')->primary();
+            $table->text('reference');
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists(BillingDatabase::table('inner_references'));
         Schema::dropIfExists(BillingDatabase::table('call_postings'));
         Schema::dropIfExists(BillingDatabase::table('holds'));
     }

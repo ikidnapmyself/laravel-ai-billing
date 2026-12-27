@@ -5,6 +5,8 @@ use Ikidnapmyself\AiBilling\Holds\Holds;
 use Ikidnapmyself\AiBilling\Models\Hold;
 use Ikidnapmyself\DoubleEntryLedger\Models\LedgerTransaction;
 use Ikidnapmyself\DoubleEntryLedger\Verification\Verifier;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(fn () => grant(user(), 1_000));
 
@@ -63,5 +65,24 @@ it('extends the hold of a subject each time a call reuses it', function () {
     $this->travel(50)->minutes();
 
     expect(app(Holds::class)->sweep())->toBe(0)
+        ->and(holdOf($authorization)->isOpen())->toBeTrue();
+});
+
+it('does not sweep a subject hold extended after the expired holds were selected', function () {
+    config(['ai-billing.holds.per' => 'subject']);
+    $work = document();
+    $authorization = authorize(usage(user(), $work));
+    $this->travel(61)->minutes();
+    $extended = false;
+
+    DB::listen(function (QueryExecuted $query) use ($work, &$extended): void {
+        if (! $extended && str_starts_with(strtolower($query->sql), 'select') && str_contains($query->sql, 'expires_at')) {
+            $extended = true;
+            authorize(usage(user(), $work));
+        }
+    });
+
+    expect(app(Holds::class)->sweep())->toBe(0)
+        ->and($extended)->toBeTrue()
         ->and(holdOf($authorization)->isOpen())->toBeTrue();
 });

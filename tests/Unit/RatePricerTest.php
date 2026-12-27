@@ -23,6 +23,25 @@ it('applies the markup to the exact cost and rounds up once', function () {
     expect(priced(['input' => 172, 'output' => 860], 3_000, 800, pricing: ['markup_bps' => 10_000]))->toBe(3);
 });
 
+it('prices a representable result without overflowing intermediate arithmetic', function () {
+    expect(priced(['input' => 1_000_000_000], 1_000_000, 0))->toBe(1_000_000_000)
+        ->and(priced(['input' => 1_000_000_000], 1, 0, pricing: ['markup_bps' => 10_000_000_000]))->toBe(1_000_001_000)
+        ->and(priced(['input' => PHP_INT_MAX, 'output' => PHP_INT_MAX], 2, 2))->toBe(36_893_488_147_420)
+        ->and(priced(['input' => 1], 1, 0, pricing: ['markup_bps' => PHP_INT_MAX]))->toBe(922_337_204);
+});
+
+it('rounds only after accumulating all token costs and markup', function () {
+    expect(priced(['input' => 250_000, 'output' => 250_000], 1, 1, pricing: ['markup_bps' => 10_000]))->toBe(1)
+        ->and(priced(['input' => 1_000_000], PHP_INT_MAX, 0))->toBe(PHP_INT_MAX)
+        ->and(priced(['input' => 0], 1, 0, pricing: ['markup_bps' => PHP_INT_MAX]))->toBe(0);
+});
+
+it('rejects a final price that exceeds the integer limit', function () {
+    expect(fn () => priced(['input' => PHP_INT_MAX], PHP_INT_MAX, 0))->toThrow(OverflowException::class)
+        ->and(fn () => priced(['input' => 1_000_000, 'output' => 1], PHP_INT_MAX, 1))->toThrow(OverflowException::class)
+        ->and(fn () => priced(['input' => 1_000_000, 'per_call' => 1], PHP_INT_MAX, 0))->toThrow(OverflowException::class);
+});
+
 it('prices cache reads and writes at their own rates, or the input rate', function () {
     expect(priced(['input' => 1_000_000, 'output' => 0, 'cache_read' => 500_000], 10, 0, cacheRead: 4, cacheWrite: 2))->toBe(4 + 2 + 2)
         ->and(priced(['input' => 1_000_000, 'output' => 0], 10, 0, cacheRead: 4))->toBe(10);

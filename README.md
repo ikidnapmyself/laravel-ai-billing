@@ -160,7 +160,7 @@ The user ledger holds these accounts, all in `currency`:
 
 H is the hold, P the price, C what the provider bills. When P is above H, the `wallet` line is negative and marked as an overdraw.
 
-Each call's charge and cost are linked to their ledger transactions in `ai_call_postings`, one row per call and kind. A hold's state is in `ai_billing_holds`. Both tables live on the ledger's connection, so a hold and its posting commit together.
+Each call's charge and cost are linked to their ledger transactions in `ai_call_postings`, one row per call and kind. A hold's state is in `ai_billing_holds`. Inner gate references are stored by call in `ai_billing_inner_references`. These tables live on the ledger's connection, so a hold and its posting commit together.
 
 ## Holds
 
@@ -194,7 +194,7 @@ The sweeper and a late settle both lock the hold before they post, so only one o
 
 ## Charging exactly once
 
-The tracker gives every authorization a UUID, and the call's record takes the same id. Charges and costs are keyed on it. Holds are keyed on their own id, which the authorization carries as its reference. A replayed settle, a `Tracker::retry()` or `ai-cost-tracker:retry-settlements` charges nothing more. A call whose record failed to save is still settled by id.
+The tracker gives every authorization a UUID, and the call's record takes the same id. Charges and costs are keyed on it. Holds are keyed on their own id, which the authorization carries as its reference. A replayed settle, a `Tracker::retry()` or `ai-cost-tracker:retry-settlements` charges nothing more. A call whose record failed to save is still settled by id. A free call is settled too, with a charge of 0 and no ledger transaction, so a replay after a price change charges nothing. Settle and void refuse a call that isn't the authorization's, or a hold placed for another payer or subject.
 
 ## Refusals
 
@@ -204,7 +204,7 @@ The tracker gives every authorization a UUID, and the call's record takes the sa
 - `NotPriced` when the model has no rate.
 - `UsageRefused` when the request has no actor, since there's no one to charge.
 
-The wallet is checked first. Then the inner gate in `inner_gate` runs, by default the tracker's `CapOnlyGate` with its daily caps. Set it to null for none, or to your own gate for limits that aren't about credit. The inner gate's own authorization reference isn't kept.
+The wallet is checked first and the hold placed. Then the inner gate in `inner_gate` runs, by default the tracker's `CapOnlyGate` with its daily caps. Set it to null for none, or to your own gate for limits that aren't about credit. If the inner gate refuses, the hold placed for this call is released, unless a later call for the subject has reused it. The inner gate's reference is stored separately by call id and returned to it on settle and void, including retries.
 
 ## Pricing
 
@@ -293,11 +293,11 @@ It fails when it finds anything. `Ikidnapmyself\AiBilling\Audits\Audits` returns
 | `holds.per` | `call` | `call` or `subject`. |
 | `holds.ttl_minutes` | `60` | When the sweeper may release an open hold. |
 | `holds.require_full` | `false` | Refuse a call the wallet can't fully cover. |
-| `inner_gate` | `CapOnlyGate::class` | The gate that runs after the wallet check. |
+| `inner_gate` | `CapOnlyGate::class` | The gate that runs once the hold is placed. |
 | `out_of_credit_message` | `You're out of credit.` | The refusal users see. |
 | `pricer` | `RatePricer::class` | |
 | `pricing.*` | | Rates, markup, minimum and default hold. |
-| `tables.*` | `ai_billing_holds`, `ai_call_postings` | |
+| `tables.*` | `ai_billing_holds`, `ai_call_postings`, `ai_billing_inner_references` | |
 
 The ledger's verifier covers every posting this package makes. Run `ledger:verify` as its README describes.
 
