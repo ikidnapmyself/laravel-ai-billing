@@ -250,7 +250,7 @@ final class Holds
                 }
 
                 // A hold of 0 reserves nothing, so it can't stand in for credit the wallet no longer has.
-                if ($existing->amount === 0 && $estimate > 0) {
+                if ($existing->amount === 0) {
                     $this->assertCredit($this->available($payer), $estimate, (bool) $this->config->get('ai-billing.holds.require_full', false));
                 }
 

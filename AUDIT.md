@@ -31,7 +31,7 @@ Eight findings, each with a regression test. All eight are fixed. Severity is th
 ### M5. A zero-value subject hold skipped the empty-wallet check
 
 - **Was:** An open subject hold of 0 let later calls for that subject through with an empty wallet.
-- **Fix:** Reusing a hold of 0 for a priced call checks the wallet under the hold's lock.
+- **Fix:** Reusing a hold of 0 checks the wallet under the hold's lock, whatever the estimate.
 - **Test:** `tests/Feature/LedgerGateTest.php`, "refuses to reuse a zero-value subject hold when the wallet is empty".
 
 ## Low

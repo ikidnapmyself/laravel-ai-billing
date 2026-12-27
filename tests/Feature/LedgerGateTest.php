@@ -201,6 +201,10 @@ it('preserves long inner references per call across shared holds and retries', f
         public function void(Authorization $authorization, ModelCall $call): void
         {
             $this->voided[] = $authorization->reference;
+
+            if (count($this->voided) === 1) {
+                throw new RuntimeException('Retry void.');
+            }
         }
     };
     app()->instance($inner::class, $inner);
@@ -219,6 +223,7 @@ it('preserves long inner references per call across shared holds and retries', f
         ->and($call->reference)->toBe($first->reference)
         ->and($call->settlement_failed_at)->not->toBeNull()
         ->and($voided)->not->toBeNull()
+        ->and($voided->settlement_failed_at)->not->toBeNull()
         ->and($inner->voided)->toBe([str_repeat('2', 190).':']);
 
     expect(app(Tracker::class)->retry($call->fresh()))->toBeTrue()
@@ -406,7 +411,8 @@ it('refuses to reuse a zero-value subject hold when the wallet is empty', functi
 
     expect(holdOf($authorization)->amount)->toBe(0)
         ->and(balance('wallet', user()))->toBe(0)
-        ->and(fn () => authorize(usage(user(), $work, new TokenUsage(1_000, 100))))->toThrow(OutOfCredit::class);
+        ->and(fn () => authorize(usage(user(), $work, new TokenUsage(1_000, 100))))->toThrow(OutOfCredit::class)
+        ->and(fn () => authorize(usage(user(), $work)))->toThrow(OutOfCredit::class);
 });
 
 it('releases the open hold of a subject that is given up', function () {
