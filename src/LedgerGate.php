@@ -2,6 +2,7 @@
 
 namespace Ikidnapmyself\AiBilling;
 
+use Ikidnapmyself\AiBilling\Database\BillingDatabase;
 use Ikidnapmyself\AiBilling\Exceptions\NotPriced;
 use Ikidnapmyself\AiBilling\Exceptions\OutOfCredit;
 use Ikidnapmyself\AiBilling\Holds\Holds;
@@ -52,21 +53,33 @@ final class LedgerGate implements UsageGate
             throw $this->holds->outOfCredit($balance, $estimate);
         }
 
-        $hold = $this->holds->place($payer, $request->subject, $estimate, $per);
+        $admit = function () use ($payer, $request, $estimate, $per): Authorization|Throwable {
+            $hold = $this->holds->place($payer, $request->subject, $estimate, $per);
 
-        try {
-            $inner = $this->inner()?->authorize($request);
-        } catch (Throwable $refused) {
-            if ($hold->wasRecentlyCreated) {
-                $this->holds->release($hold);
+            try {
+                $inner = $this->inner()?->authorize($request);
+            } catch (Throwable $refused) {
+                if ($hold->wasRecentlyCreated) {
+                    $this->holds->release($hold);
+                }
+
+                // Commit the release before propagating the refusal.
+                return $refused;
             }
 
-            throw $refused;
+            return ($inner ?? new Authorization($request))->withReference(
+                $inner?->reference === null ? $hold->id : $hold->id.self::SEPARATOR.$inner->reference,
+            );
+        };
+
+        // Keep the subject hold locked until admission or cleanup is complete.
+        $result = $per === Hold::PER_SUBJECT ? BillingDatabase::connection()->transaction($admit) : $admit();
+
+        if ($result instanceof Throwable) {
+            throw $result;
         }
 
-        return ($inner ?? new Authorization($request))->withReference(
-            $inner?->reference === null ? $hold->id : $hold->id.self::SEPARATOR.$inner->reference,
-        );
+        return $result;
     }
 
     public function settle(Authorization $authorization, ModelCall $call): void

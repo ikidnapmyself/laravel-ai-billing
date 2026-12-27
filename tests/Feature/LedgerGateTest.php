@@ -201,6 +201,31 @@ it('does not leave an inner reservation when hold placement fails', function () 
         ->and($inner->reserved)->toBeFalse();
 });
 
+it('releases only a newly placed subject hold when the inner gate refuses', function () {
+    config(['ai-billing.holds.per' => 'subject', 'ai-billing.inner_gate' => null]);
+    $existing = authorize(usage(user()));
+    $inner = new class implements UsageGate
+    {
+        public function authorize(UsageRequest $request): Authorization
+        {
+            throw new UsageRefused('Refused.');
+        }
+
+        public function settle(Authorization $authorization, ModelCall $call): void {}
+
+        public function void(Authorization $authorization, ModelCall $call): void {}
+    };
+    app()->instance($inner::class, $inner);
+    config(['ai-billing.inner_gate' => $inner::class]);
+
+    expect(fn () => authorize(usage(user(), $existing->request->subject)))->toThrow(UsageRefused::class)
+        ->and(holdOf($existing)->status)->toBe(Hold::OPEN)
+        ->and(fn () => authorize(usage(user())))->toThrow(UsageRefused::class)
+        ->and(Hold::query()->where('status', Hold::RELEASED)->count())->toBe(1)
+        ->and(balance('ai.held', user()))->toBe(100)
+        ->and(app(Verifier::class)->verify())->toBe([]);
+});
+
 it('charges a replayed settle once', function () {
     $authorization = authorize(usage(user()));
     $call = settle($authorization);
