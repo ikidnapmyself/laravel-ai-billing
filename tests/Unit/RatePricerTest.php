@@ -23,6 +23,10 @@ it('applies the markup to the exact cost and rounds up once', function () {
     expect(priced(['input' => 172, 'output' => 860], 3_000, 800, pricing: ['markup_bps' => 10_000]))->toBe(3);
 });
 
+it('prices a representable result without overflowing intermediate arithmetic', function () {
+    expect(priced(['input' => 1_000_000_000], 1_000_000, 0))->toBe(1_000_000_000);
+});
+
 it('prices cache reads and writes at their own rates, or the input rate', function () {
     expect(priced(['input' => 1_000_000, 'output' => 0, 'cache_read' => 500_000], 10, 0, cacheRead: 4, cacheWrite: 2))->toBe(4 + 2 + 2)
         ->and(priced(['input' => 1_000_000, 'output' => 0], 10, 0, cacheRead: 4))->toBe(10);

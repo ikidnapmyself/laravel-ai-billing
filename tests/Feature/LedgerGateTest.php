@@ -8,6 +8,8 @@ use Ikidnapmyself\AiBilling\Models\CallPosting;
 use Ikidnapmyself\AiBilling\Models\Hold;
 use Ikidnapmyself\AiBilling\Postings\BillingPosting;
 use Ikidnapmyself\AiBilling\Pricing\Pricer;
+use Ikidnapmyself\AiCostTracker\Authorization;
+use Ikidnapmyself\AiCostTracker\Contracts\UsageGate;
 use Ikidnapmyself\AiCostTracker\Exceptions\UsageRefused;
 use Ikidnapmyself\AiCostTracker\ModelCallOutcome;
 use Ikidnapmyself\AiCostTracker\Models\ModelCall;
@@ -145,6 +147,32 @@ it('wraps an inner gate and refuses an empty wallet before the cap', function ()
     expect(fn () => authorize(usage($broke)))->toThrow(OutOfCredit::class);
 });
 
+it('preserves the inner gate reference until settlement', function () {
+    $inner = new class implements UsageGate
+    {
+        public ?string $settledReference = null;
+
+        public function authorize(UsageRequest $request): Authorization
+        {
+            return (new Authorization($request))->withReference('inner-reference');
+        }
+
+        public function settle(Authorization $authorization, ModelCall $call): void
+        {
+            $this->settledReference = $authorization->reference;
+        }
+
+        public function void(Authorization $authorization, ModelCall $call): void {}
+    };
+    app()->instance($inner::class, $inner);
+    config(['ai-billing.inner_gate' => $inner::class]);
+    $authorization = authorize(usage(user()));
+
+    settle($authorization, 1_000, 100);
+
+    expect($inner->settledReference)->toBe('inner-reference');
+});
+
 it('charges a replayed settle once', function () {
     $authorization = authorize(usage(user()));
     $call = settle($authorization);
@@ -158,6 +186,37 @@ it('charges a replayed settle once', function () {
         ->and(LedgerTransaction::query()->where('type', 'ai_cost')->count())->toBe(1)
         ->and(balance('wallet', user()))->toBe(100)
         ->and(app(Verifier::class)->verify())->toBe([]);
+});
+
+it('does not charge a replay after a zero-price settlement', function () {
+    config(['ai-billing.pricing' => [
+        'markup_bps' => 0,
+        'minimum' => 0,
+        'default_hold' => 0,
+        'rates' => ['anthropic' => ['claude-test' => ['input' => 0, 'output' => 0]]],
+    ]]);
+    $authorization = authorize(usage(user()));
+    $call = settle($authorization, 1, 1);
+    config(['ai-billing.pricing.minimum' => 1]);
+
+    app(LedgerGate::class)->settle($authorization, $call);
+
+    expect(balance('wallet', user()))->toBe(1_000)
+        ->and(balance('ai.revenue'))->toBe(0);
+});
+
+it('refuses to settle an authorization against another payer hold', function () {
+    $other = user('bob');
+    grant($other, 1_000);
+    $authorization = authorize(usage(user()));
+    $otherAuthorization = authorize(usage($other));
+    $call = (new ModelCall)->forceFill([
+        'id' => $authorization->id, 'outcome' => ModelCallOutcome::Accepted, 'provider' => 'anthropic', 'model' => 'claude-test',
+        'input_tokens' => 1_000, 'output_tokens' => 100,
+    ]);
+
+    expect(fn () => app(LedgerGate::class)->settle($authorization->withReference($otherAuthorization->reference), $call))
+        ->toThrow(LogicException::class);
 });
 
 it('settles a call whose record failed to save, keyed on the authorization id', function () {
