@@ -28,6 +28,8 @@ return new class extends Migration
             $table->uuid('held_account_id');
             $table->bigInteger('amount');
             $table->bigInteger('charged')->nullable();
+            // Calls that reused an open hold per subject after the call that placed it.
+            $table->unsignedInteger('reuses')->default(0);
             $table->string('status', 16);
             $table->uuid('placed_transaction_id')->nullable();
             $table->uuid('closed_transaction_id')->nullable();

@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property string $held_account_id
  * @property int $amount
  * @property int|null $charged
+ * @property int $reuses
  * @property string $status
  * @property string|null $placed_transaction_id
  * @property string|null $closed_transaction_id
@@ -111,6 +112,7 @@ class Hold extends Model
         return [
             'amount' => 'integer',
             'charged' => 'integer',
+            'reuses' => 'integer',
             'created_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',

@@ -204,7 +204,7 @@ The tracker gives every authorization a UUID, and the call's record takes the sa
 - `NotPriced` when the model has no rate.
 - `UsageRefused` when the request has no actor, since there's no one to charge.
 
-The wallet is checked first and the hold placed. Then the inner gate in `inner_gate` runs, by default the tracker's `CapOnlyGate` with its daily caps. Set it to null for none, or to your own gate for limits that aren't about credit. If the inner gate refuses, the hold placed for this call is released. The inner gate's reference is stored separately by call id and returned to it on settle and void, including retries.
+The wallet is checked first and the hold placed. Then the inner gate in `inner_gate` runs, by default the tracker's `CapOnlyGate` with its daily caps. Set it to null for none, or to your own gate for limits that aren't about credit. If the inner gate refuses, the hold placed for this call is released, unless a later call for the subject has reused it. The inner gate's reference is stored separately by call id and returned to it on settle and void, including retries.
 
 ## Pricing
 

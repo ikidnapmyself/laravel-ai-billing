@@ -415,6 +415,27 @@ it('refuses to reuse a zero-value subject hold when the wallet is empty', functi
         ->and(fn () => authorize(usage(user(), $work)))->toThrow(OutOfCredit::class);
 });
 
+it('keeps a subject hold that another call reused when its own call is refused', function () {
+    config(['ai-billing.holds.per' => 'subject']);
+    $work = document();
+    $first = authorize(usage(user(), $work));
+    $hold = holdOf($first);
+    $hold->wasRecentlyCreated = true;
+    authorize(usage(user(), $work));
+
+    expect(app(Holds::class)->releaseUnshared($hold))->toBeFalse()
+        ->and(holdOf($first)->isOpen())->toBeTrue()
+        ->and(holdOf($first)->reuses)->toBe(1);
+});
+
+it('releases an unshared hold when its own call is refused', function () {
+    config(['ai-billing.holds.per' => 'subject']);
+    $hold = holdOf(authorize(usage(user(), document())));
+
+    expect(app(Holds::class)->releaseUnshared($hold))->toBeTrue()
+        ->and(balance('wallet', user()))->toBe(1_000);
+});
+
 it('releases the open hold of a subject that is given up', function () {
     config(['ai-billing.holds.per' => 'subject']);
     $work = document();

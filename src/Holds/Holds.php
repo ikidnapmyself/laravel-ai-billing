@@ -133,15 +133,23 @@ final class Holds
     }
 
     /**
+     * Releases a hold its own call no longer needs, unless another call has reused it since.
+     */
+    public function releaseUnshared(Hold $hold): bool
+    {
+        return $this->releaseIf($hold, null, true);
+    }
+
+    /**
      * With $expiredBefore, releases only a hold still expired under its lock, since a call for its subject may have
      * extended it after the sweeper picked it.
      */
-    private function releaseIf(Hold $hold, ?CarbonImmutable $expiredBefore): bool
+    private function releaseIf(Hold $hold, ?CarbonImmutable $expiredBefore, bool $unshared = false): bool
     {
-        return BillingDatabase::connection()->transaction(function () use ($hold, $expiredBefore): bool {
+        return BillingDatabase::connection()->transaction(function () use ($hold, $expiredBefore, $unshared): bool {
             $hold = Hold::query()->lockForUpdate()->find($hold->id);
 
-            if ($hold === null || ! $hold->isOpen() || ($expiredBefore !== null && $hold->expires_at >= $expiredBefore)) {
+            if ($hold === null || ! $hold->isOpen() || ($expiredBefore !== null && $hold->expires_at >= $expiredBefore) || ($unshared && $hold->reuses > 0)) {
                 return false;
             }
 
@@ -254,7 +262,7 @@ final class Holds
                     $this->assertCredit($this->available($payer), $estimate, (bool) $this->config->get('ai-billing.holds.require_full', false));
                 }
 
-                $existing->update(['expires_at' => $expires]);
+                $existing->update(['expires_at' => $expires, 'reuses' => $existing->reuses + 1]);
 
                 return $existing;
             }
@@ -301,6 +309,7 @@ final class Holds
             'wallet_account_id' => $accountIds[0],
             'held_account_id' => $accountIds[1],
             'amount' => $amount,
+            'reuses' => 0,
             'status' => Hold::OPEN,
             'placed_transaction_id' => $transaction?->id,
             'created_at' => $now,

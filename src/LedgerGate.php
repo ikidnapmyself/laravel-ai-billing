@@ -25,7 +25,8 @@ use Throwable;
  * price and gives back the rest, void gives back the hold. The house's cost goes to the provider's payable.
  *
  * The authorization's reference is the hold id. The inner gate's reference is stored by call id, so it survives
- * retries without extending the tracker's reference. A refusal releases a hold placed for this call.
+ * retries without extending the tracker's reference. A refusal releases a hold placed for this call, unless another
+ * call has reused it since.
  */
 final class LedgerGate implements UsageGate
 {
@@ -51,38 +52,26 @@ final class LedgerGate implements UsageGate
             throw $this->holds->outOfCredit($balance, $estimate);
         }
 
-        $admit = function () use ($payer, $request, $estimate, $per): Authorization|Throwable {
-            $hold = $this->holds->place($payer, $request->subject, $estimate, $per);
+        $hold = $this->holds->place($payer, $request->subject, $estimate, $per);
 
-            try {
-                $inner = $this->inner()?->authorize($request);
+        try {
+            $inner = $this->inner()?->authorize($request);
 
-                if ($inner?->reference !== null) {
-                    BillingDatabase::connection()->table(BillingDatabase::table('inner_references'))->insert([
-                        'call_id' => $inner->id,
-                        'reference' => $inner->reference,
-                    ]);
-                }
-            } catch (Throwable $refused) {
-                if ($hold->wasRecentlyCreated) {
-                    $this->holds->release($hold);
-                }
-
-                // Commit the release before propagating the refusal.
-                return $refused;
+            if ($inner?->reference !== null) {
+                BillingDatabase::connection()->table(BillingDatabase::table('inner_references'))->insert([
+                    'call_id' => $inner->id,
+                    'reference' => $inner->reference,
+                ]);
+            }
+        } catch (Throwable $refused) {
+            if ($hold->wasRecentlyCreated) {
+                $this->holds->releaseUnshared($hold);
             }
 
-            return ($inner ?? new Authorization($request))->withReference($hold->id);
-        };
-
-        // Keep the subject hold locked until admission or cleanup is complete.
-        $result = $per === Hold::PER_SUBJECT ? BillingDatabase::connection()->transaction($admit) : $admit();
-
-        if ($result instanceof Throwable) {
-            throw $result;
+            throw $refused;
         }
 
-        return $result;
+        return ($inner ?? new Authorization($request))->withReference($hold->id);
     }
 
     public function settle(Authorization $authorization, ModelCall $call): void
