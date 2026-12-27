@@ -45,7 +45,7 @@ return new class extends Migration
             $table->string('kind', 16);
             $table->uuid('hold_id')->nullable()->index();
             $table->string('ledger', 64);
-            $table->uuid('transaction_id');
+            $table->uuid('transaction_id')->nullable();
             $table->bigInteger('amount');
             $table->char('currency', 3);
             $table->dateTime('created_at', 6);

@@ -8,6 +8,7 @@ use Ikidnapmyself\AiCostTracker\TokenUsage;
 use Ikidnapmyself\AiCostTracker\UsageRequest;
 use Illuminate\Contracts\Config\Repository;
 use InvalidArgumentException;
+use OverflowException;
 
 /**
  * Prices from `ai-billing.pricing`: rates per million tokens, a markup in basis points rounded up once, a flat
@@ -44,16 +45,34 @@ final class RatePricer implements Pricer
         $tokens = 0;
 
         if ($usage !== null) {
-            $cost = $usage->uncachedInputTokens() * $rate['input']
-                + ($usage->cacheReadTokens ?? 0) * $rate['cache_read']
-                + ($usage->cacheWriteTokens ?? 0) * $rate['cache_write']
-                + $usage->outputTokens * $rate['output'];
-            $marked = $cost * (10_000 + $this->setting('markup_bps'));
+            $cost = self::add(
+                self::add(self::mul($usage->uncachedInputTokens(), $rate['input']), self::mul($usage->cacheReadTokens ?? 0, $rate['cache_read'])),
+                self::add(self::mul($usage->cacheWriteTokens ?? 0, $rate['cache_write']), self::mul($usage->outputTokens, $rate['output'])),
+            );
+            $multiplier = self::add(10_000, $this->setting('markup_bps'));
             $divisor = 1_000_000 * 10_000;
-            $tokens = intdiv($marked, $divisor) + ($marked % $divisor > 0 ? 1 : 0);
+            // cost × multiplier ÷ divisor, split at the divisor so the product can't overflow when the price fits.
+            $remainder = self::mul($cost % $divisor, $multiplier);
+            $tokens = self::add(
+                self::mul(intdiv($cost, $divisor), $multiplier),
+                intdiv($remainder, $divisor) + ($remainder % $divisor > 0 ? 1 : 0),
+            );
         }
 
-        return $rate['per_call'] + max($this->setting('minimum'), $tokens);
+        return self::add($rate['per_call'], max($this->setting('minimum'), $tokens));
+    }
+
+    /**
+     * Every operand is a non-negative integer.
+     */
+    private static function mul(int $a, int $b): int
+    {
+        return $b === 0 || $a <= intdiv(PHP_INT_MAX, $b) ? $a * $b : throw new OverflowException('A price is too large to charge.');
+    }
+
+    private static function add(int $a, int $b): int
+    {
+        return $a <= PHP_INT_MAX - $b ? $a + $b : throw new OverflowException('A price is too large to charge.');
     }
 
     /**

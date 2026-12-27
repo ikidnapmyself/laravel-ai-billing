@@ -113,6 +113,9 @@ final class Holds
                     ['call' => $call->id, 'hold' => $hold?->id, 'held' => $held, 'price' => $price, 'provider' => $call->provider, 'model' => $call->model],
                 ));
                 $this->link($transaction, $call, CallPosting::CHARGE, $hold?->id, $price, $currency);
+            } else {
+                // Nothing moved, but the call is settled. The link keeps a replay from charging it later.
+                $this->linkFree($call, $hold?->id, $currency);
             }
 
             if ($open) {
@@ -126,10 +129,19 @@ final class Holds
      */
     public function release(Hold $hold): bool
     {
-        return BillingDatabase::connection()->transaction(function () use ($hold): bool {
+        return $this->releaseIf($hold, null);
+    }
+
+    /**
+     * With $expiredBefore, releases only a hold still expired under its lock, since a call for its subject may have
+     * extended it after the sweeper picked it.
+     */
+    private function releaseIf(Hold $hold, ?CarbonImmutable $expiredBefore): bool
+    {
+        return BillingDatabase::connection()->transaction(function () use ($hold, $expiredBefore): bool {
             $hold = Hold::query()->lockForUpdate()->find($hold->id);
 
-            if ($hold === null || ! $hold->isOpen()) {
+            if ($hold === null || ! $hold->isOpen() || ($expiredBefore !== null && $hold->expires_at >= $expiredBefore)) {
                 return false;
             }
 
@@ -163,9 +175,10 @@ final class Holds
     public function sweep(?CarbonImmutable $now = null, int $limit = 1_000): int
     {
         $released = 0;
+        $now ??= CarbonImmutable::now('UTC');
 
         foreach (Hold::query()->expired($now)->orderBy('expires_at')->limit($limit)->get() as $hold) {
-            $released += $this->release($hold) ? 1 : 0;
+            $released += $this->releaseIf($hold, $now) ? 1 : 0;
         }
 
         return $released;
@@ -234,6 +247,11 @@ final class Holds
             if ($existing !== null) {
                 if ($existing->payer_type !== $payer->getMorphClass() || $existing->payer_id !== (string) $payer->getKey()) {
                     throw new LogicException('The open hold of this subject belongs to another payer.');
+                }
+
+                // A hold of 0 reserves nothing, so it can't stand in for credit the wallet no longer has.
+                if ($existing->amount === 0 && $estimate > 0) {
+                    $this->assertCredit($this->available($payer), $estimate, (bool) $this->config->get('ai-billing.holds.require_full', false));
                 }
 
                 $existing->update(['expires_at' => $expires]);
@@ -346,6 +364,20 @@ final class Holds
             'ledger' => $transaction->ledger,
             'transaction_id' => $transaction->id,
             'amount' => $amount,
+            'currency' => $currency,
+            'created_at' => CarbonImmutable::now('UTC'),
+        ]);
+    }
+
+    private function linkFree(ModelCall $call, ?string $holdId, string $currency): void
+    {
+        CallPosting::query()->create([
+            'call_id' => $call->id,
+            'kind' => CallPosting::CHARGE,
+            'hold_id' => $holdId,
+            'ledger' => $this->userLedger(),
+            'transaction_id' => null,
+            'amount' => 0,
             'currency' => $currency,
             'created_at' => CarbonImmutable::now('UTC'),
         ]);

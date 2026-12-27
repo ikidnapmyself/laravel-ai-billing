@@ -16,16 +16,20 @@ use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use LogicException;
+use Throwable;
 
 /**
  * Charges the actor of each call from their wallet. Authorize holds the estimated price, settle charges the real
  * price and gives back the rest, void gives back the hold. The house's cost goes to the provider's payable.
  *
- * The authorization's reference is the hold id. An inner gate runs after the wallet check, and its own reference
- * isn't kept.
+ * The authorization's reference is the hold id, followed by the inner gate's own reference when it gave one. The
+ * inner gate runs once the hold is placed, and a refusal there releases a hold placed for this call.
  */
 final class LedgerGate implements UsageGate
 {
+    private const SEPARATOR = ':';
+
     public function __construct(
         private Holds $holds,
         private Pricer $pricer,
@@ -48,16 +52,28 @@ final class LedgerGate implements UsageGate
             throw $this->holds->outOfCredit($balance, $estimate);
         }
 
-        $authorization = $this->inner()?->authorize($request) ?? new Authorization($request);
+        $hold = $this->holds->place($payer, $request->subject, $estimate, $per);
 
-        return $authorization->withReference($this->holds->place($payer, $request->subject, $estimate, $per)->id);
+        try {
+            $inner = $this->inner()?->authorize($request);
+        } catch (Throwable $refused) {
+            if ($hold->wasRecentlyCreated) {
+                $this->holds->release($hold);
+            }
+
+            throw $refused;
+        }
+
+        return ($inner ?? new Authorization($request))->withReference(
+            $inner?->reference === null ? $hold->id : $hold->id.self::SEPARATOR.$inner->reference,
+        );
     }
 
     public function settle(Authorization $authorization, ModelCall $call): void
     {
-        $this->holds->settle($this->hold($authorization), $call, $this->pricer->price($call), $authorization->request->actor);
+        $this->holds->settle($this->hold($authorization, $call), $call, $this->pricer->price($call), $authorization->request->actor);
         $this->holds->cost($call);
-        $this->inner()?->settle($authorization->withReference(null), $call);
+        $this->inner()?->settle($authorization->withReference(self::innerReference($authorization->reference)), $call);
     }
 
     /**
@@ -65,19 +81,43 @@ final class LedgerGate implements UsageGate
      */
     public function void(Authorization $authorization, ModelCall $call): void
     {
-        $hold = $this->hold($authorization);
+        $hold = $this->hold($authorization, $call);
 
         if ($hold !== null && $hold->per === Hold::PER_CALL) {
             $this->holds->release($hold);
         }
 
         $this->holds->cost($call);
-        $this->inner()?->void($authorization->withReference(null), $call);
+        $this->inner()?->void($authorization->withReference(self::innerReference($authorization->reference)), $call);
     }
 
-    private function hold(Authorization $authorization): ?Hold
+    /**
+     * The hold the authorization names, refused unless it's this call's and was placed for its payer and subject.
+     */
+    private function hold(Authorization $authorization, ModelCall $call): ?Hold
     {
-        return Str::isUuid($authorization->reference) ? Hold::query()->find($authorization->reference) : null;
+        if ($call->id !== $authorization->id) {
+            throw new LogicException("Call {$call->id} isn't the call of authorization {$authorization->id}.");
+        }
+
+        $id = explode(self::SEPARATOR, (string) $authorization->reference, 2)[0];
+        $hold = Str::isUuid($id) ? Hold::query()->find($id) : null;
+        $request = $authorization->request;
+
+        if ($hold !== null && (
+            $request->actor === null
+            || $hold->payer_type !== $request->actor->getMorphClass() || $hold->payer_id !== (string) $request->actor->getKey()
+            || $hold->subject_type !== $request->subject->getMorphClass() || $hold->subject_id !== (string) $request->subject->getKey()
+        )) {
+            throw new LogicException("Hold {$hold->id} wasn't placed for the payer and subject of call {$call->id}.");
+        }
+
+        return $hold;
+    }
+
+    private static function innerReference(?string $reference): ?string
+    {
+        return explode(self::SEPARATOR, (string) $reference, 2)[1] ?? null;
     }
 
     private function per(): string

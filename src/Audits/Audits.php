@@ -46,7 +46,7 @@ final class Audits
                     $call = $calls->get($charge->call_id);
 
                     if ($call === null) {
-                        $findings[] = "Charge {$charge->transaction_id} is for call {$charge->call_id}, which isn't recorded.";
+                        $findings[] = 'Charge '.($charge->transaction_id ?? 'of 0')." is for call {$charge->call_id}, which isn't recorded.";
                     } elseif ($call->outcome !== ModelCallOutcome::Accepted) {
                         $findings[] = "Call {$call->id} was {$call->outcome->value} and charged {$charge->amount} {$charge->currency}.";
                     }
