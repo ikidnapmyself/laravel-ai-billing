@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/ikidnapmyself/laravel-ai-billing/actions/workflows/ci.yml/badge.svg)](https://github.com/ikidnapmyself/laravel-ai-billing/actions/workflows/ci.yml)
 
+**[See it work on the website →](https://ikidnapmyself.github.io/laravel-ai-billing/)** Run a wallet in the browser: start calls, let them succeed, overrun or fail, and watch each posting land.
+
 Charges the users of your Laravel app for the AI calls they make, from a credit wallet in a tamper-evident double-entry ledger. It joins two packages: [laravel-ai-cost-tracker](https://github.com/ikidnapmyself/laravel-ai-cost-tracker) records and prices every model call, and [laravel-double-entry-ledger](https://github.com/ikidnapmyself/laravel-double-entry-ledger) keeps the books.
 
 - **Hold, then settle.** Before a call, the estimated price is held from the user's wallet. After it, the real price is charged and the rest goes back, in one posting. A failed call gives the whole hold back.
@@ -47,18 +49,18 @@ Send every call through the billing gate, and give the model its list price, in 
 ],
 ```
 
-Set what users pay, in `config/ai-billing.php`. There's no default currency, so name yours. Rates are in minor units of `currency`, cents here, per million tokens:
+Set what users pay, in `config/ai-billing.php`. There's no default currency, so name yours. Rates are in minor units of `currency`, cents here, per million tokens. The rates below are made up, so set your own. `markup_bps` adds a percentage on top of them if you want one, and is 0 by default:
 
 ```php
 'currency' => 'EUR',
 
 'pricing' => [
-    'markup_bps' => 10_000,
+    'markup_bps' => 0,
     'minimum' => 1,
     'default_hold' => 100,
     'rates' => [
         'anthropic' => [
-            'claude-sonnet-4-5' => ['input' => 280, 'output' => 1_400],
+            'claude-sonnet-4-5' => ['input' => 500, 'output' => 2_000],
         ],
     ],
 ],
@@ -128,14 +130,14 @@ $authorization = $tracker->authorize(new UsageRequest(
     estimate: new TokenUsage(inputTokens: 100_000, outputTokens: 20_000),
 ));
 
-app(Balances::class)->balance('credit', 'wallet', 'EUR', $user);  // 388: 112 cents are on hold
+app(Balances::class)->balance('credit', 'wallet', 'EUR', $user);  // 410: 90 cents are on hold
 
 // Call the provider here.
 
 $tracker->settle($authorization, new TokenUsage(inputTokens: 80_000, outputTokens: 10_000));
 
-app(Balances::class)->balance('credit', 'wallet', 'EUR', $user);  // 427: the call cost 73 cents
-app(Balances::class)->balance('credit', 'ai.revenue', 'EUR');     // 73
+app(Balances::class)->balance('credit', 'wallet', 'EUR', $user);  // 440: the call cost 60 cents
+app(Balances::class)->balance('credit', 'ai.revenue', 'EUR');     // 60
 app(Balances::class)->balance('ai-costs', 'ai.cost', 'USD');      // 390000000 nanos, $0.39
 ```
 
