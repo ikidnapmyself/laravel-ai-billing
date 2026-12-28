@@ -19,8 +19,8 @@ function priced(array $rate, int $input, int $output, ?int $cacheRead = null, ?i
 }
 
 it('applies the markup to the exact cost and rounds up once', function () {
-    // 3,000 in and 800 out at 172 and 860 per million is 1,204,000 per million, doubled 2.408, rounded up to 3.
-    expect(priced(['input' => 172, 'output' => 860], 3_000, 800, pricing: ['markup_bps' => 10_000]))->toBe(3);
+    // 3,000 in and 800 out at 200 and 800 per million is 1,240,000 per million, doubled 2.48, rounded up to 3.
+    expect(priced(['input' => 200, 'output' => 800], 3_000, 800, pricing: ['markup_bps' => 10_000]))->toBe(3);
 });
 
 it('prices a representable result without overflowing intermediate arithmetic', function () {
