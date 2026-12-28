@@ -19,7 +19,7 @@ Eight findings, each with a regression test. All eight are fixed. Severity is th
 ### M3. The inner gate's reference was dropped
 
 - **Was:** `LedgerGate` replaced the inner gate's reference with the hold id and passed `null` back on settle and void.
-- **Fix:** The reference is `{hold id}:{inner reference}`, and the inner gate gets its own part back. It's stored with the call, so retries keep it.
+- **Fix:** The authorization's reference is the hold id. The inner gate's reference is stored by call id in `ai_billing_inner_references` and handed back on settle and void, so retries keep it.
 - **Test:** `tests/Feature/LedgerGateTest.php`, "preserves the inner gate reference until settlement".
 
 ### M4. An inner reservation could outlive a refused authorization
