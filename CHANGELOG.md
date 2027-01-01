@@ -2,7 +2,7 @@
 
 All notable changes to this package are listed here. It follows [Semantic Versioning](https://semver.org).
 
-## 0.1.1 - unreleased
+## 0.1.1 - 2027-01-01
 
 Fixes for apps whose `app.timezone` isn't UTC. There's no migration: timestamps were stored in UTC already, and only read wrong.
 
