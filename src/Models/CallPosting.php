@@ -4,6 +4,7 @@ namespace Ikidnapmyself\AiBilling\Models;
 
 use Carbon\CarbonImmutable;
 use Ikidnapmyself\AiBilling\Database\BillingDatabase;
+use Ikidnapmyself\DoubleEntryLedger\Database\UtcDateTime;
 use Ikidnapmyself\DoubleEntryLedger\Models\LedgerTransaction;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -68,7 +69,7 @@ class CallPosting extends Model
     {
         return [
             'amount' => 'integer',
-            'created_at' => 'immutable_datetime',
+            'created_at' => UtcDateTime::class,
         ];
     }
 }

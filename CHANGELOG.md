@@ -2,6 +2,13 @@
 
 All notable changes to this package are listed here. It follows [Semantic Versioning](https://semver.org).
 
+## 0.1.1 - 2027-01-01
+
+Fixes for apps whose `app.timezone` isn't UTC. There's no migration: timestamps were stored in UTC already, and only read wrong.
+
+- `Hold` and `CallPosting` read their timestamps as UTC. East of UTC, the sweeper could release a subject's hold that a call had just extended. West of UTC, it left expired holds open for hours.
+- The audit for accepted calls without a charge checks the UTC day it's given. It was off by the app's UTC offset, so it missed calls and reported ones from another day.
+
 ## 0.1.0 - 2026-12-28
 
 First release.
