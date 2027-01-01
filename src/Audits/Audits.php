@@ -57,19 +57,22 @@ final class Audits
     }
 
     /**
-     * Accepted calls with an actor that have no charge, such as one whose settlement failed and wasn't retried.
+     * Accepted calls with an actor that have no charge, such as one whose settlement failed and wasn't retried. The
+     * tracker stores calls in the app's timezone, so the day is converted before comparing.
      *
      * @return list<string>
      */
     public function acceptedButNotCharged(CarbonImmutable $day): array
     {
         $findings = [];
+        $timezone = (string) config('app.timezone', 'UTC');
+        $from = $day->startOfDay();
 
         ModelCall::query()
             ->where('outcome', ModelCallOutcome::Accepted)
             ->whereNotNull('actor_type')
-            ->where('created_at', '>=', $day->startOfDay())
-            ->where('created_at', '<', $day->startOfDay()->addDay())
+            ->where('created_at', '>=', $from->setTimezone($timezone))
+            ->where('created_at', '<', $from->addDay()->setTimezone($timezone))
             ->orderBy('id')
             ->chunk(500, function ($calls) use (&$findings): void {
                 $charged = CallPosting::query()

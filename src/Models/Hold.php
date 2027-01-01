@@ -4,6 +4,7 @@ namespace Ikidnapmyself\AiBilling\Models;
 
 use Carbon\CarbonImmutable;
 use Ikidnapmyself\AiBilling\Database\BillingDatabase;
+use Ikidnapmyself\DoubleEntryLedger\Database\UtcDateTime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -113,9 +114,9 @@ class Hold extends Model
             'amount' => 'integer',
             'charged' => 'integer',
             'reuses' => 'integer',
-            'created_at' => 'immutable_datetime',
-            'expires_at' => 'immutable_datetime',
-            'closed_at' => 'immutable_datetime',
+            'created_at' => UtcDateTime::class,
+            'expires_at' => UtcDateTime::class,
+            'closed_at' => UtcDateTime::class,
         ];
     }
 }
