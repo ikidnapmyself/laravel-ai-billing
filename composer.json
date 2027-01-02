@@ -15,7 +15,7 @@
             "url": "../laravel-ai-cost-tracker",
             "options": {
                 "versions": {
-                    "ikidnapmyself/laravel-ai-cost-tracker": "0.1.0"
+                    "ikidnapmyself/laravel-ai-cost-tracker": "0.2.0"
                 }
             }
         },
@@ -24,15 +24,15 @@
             "url": "../laravel-double-entry-ledger",
             "options": {
                 "versions": {
-                    "ikidnapmyself/laravel-double-entry-ledger": "0.1.0"
+                    "ikidnapmyself/laravel-double-entry-ledger": "0.4.0"
                 }
             }
         }
     },
     "require": {
         "php": "^8.4",
-        "ikidnapmyself/laravel-ai-cost-tracker": "^0.1",
-        "ikidnapmyself/laravel-double-entry-ledger": "^0.1",
+        "ikidnapmyself/laravel-ai-cost-tracker": "^0.2",
+        "ikidnapmyself/laravel-double-entry-ledger": "^0.4",
         "illuminate/console": "^13.0",
         "illuminate/contracts": "^13.0",
         "illuminate/database": "^13.0",

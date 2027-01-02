@@ -17,7 +17,7 @@ Charges the users of your Laravel app for the AI calls they make, from a credit 
 
 - PHP 8.4 or later with `ext-sodium`
 - Laravel 13
-- SQLite, MySQL 8 or PostgreSQL. Concurrent calls on one wallet need MySQL or PostgreSQL.
+- SQLite, MySQL 8.0.17 or later, or PostgreSQL. Concurrent calls on one wallet need MySQL or PostgreSQL.
 
 ## Quick start
 
@@ -28,12 +28,12 @@ php artisan vendor:publish --tag=ai-cost-tracker-config
 php artisan vendor:publish --tag=ai-billing-config
 ```
 
-Name the two ledgers billing posts to, in `config/ledger.php`. Users' credit lives in one, and what providers bill the house in the other:
+Name the two ledgers billing posts to, in `config/ledger.php`. Users' credit lives in one, and what providers bill the house in the other. Those costs are in nanos, which `decimals` tells anything that displays them:
 
 ```php
 'ledgers' => [
     'credit' => ['genesis' => null],
-    'ai-costs' => ['genesis' => null],
+    'ai-costs' => ['genesis' => null, 'decimals' => 9],
 ],
 ```
 
@@ -302,6 +302,10 @@ It fails when it finds anything. `Ikidnapmyself\AiBilling\Audits\Audits` returns
 | `tables.*` | `ai_billing_holds`, `ai_call_postings`, `ai_billing_inner_references` | |
 
 The ledger's verifier covers every posting this package makes. Run `ledger:verify` as its README describes.
+
+## Upgrading
+
+Read the "Upgrading" part of each release in the [changelog](CHANGELOG.md) before you update. While the version starts with 0, a new minor version can need changes, so Composer doesn't install it until you ask for it. Going from 0.1 to 0.2 can't be undone after the first posting.
 
 ## Testing
 
